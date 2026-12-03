@@ -1,48 +1,50 @@
 # Blink
 
-Blink 是一款原生 macOS 图片查看器，适合快速翻阅文件夹、查看大图细节和播放动图。Blink is a native macOS image viewer for browsing folders, inspecting images, and playing animations.
+[简体中文](README.zh-CN.md)
 
-**系统要求** · macOS 12.7 或更新版本，支持 Apple Silicon 和 Intel。
+Blink is a native macOS image viewer for quickly browsing folders, inspecting image details, and playing animated images.
 
-## 功能
+**System requirements** · macOS 12.7 or later on Apple Silicon or Intel.
 
-- 用方向键翻页，通过缩略图栏或网格定位图片。
-- 缩放、平移、旋转和翻转图片，支持双图对比和 EXIF 查看。
-- 播放 GIF、APNG 和幻灯片，支持逐帧查看及导出当前帧。
-- 从 Finder、拖放或文件选择器打开图片，也可以在设置中请求将 Blink 设为默认查看器。
+## Features
 
-JPEG、PNG、HEIC、WebP 和 RAW 等格式的解码能力随 macOS 版本而异。
+- Browse with the arrow keys or jump to an image using the filmstrip or thumbnail grid.
+- Zoom, pan, rotate, and flip images, compare two images side by side, and inspect EXIF metadata.
+- Play GIFs, APNGs, and slideshows. Step through animated images and export the current frame.
+- Open images from Finder, by drag and drop, or through the file picker. Request Blink as the default image viewer in Settings.
 
-## 安装
+Decoding support for formats such as JPEG, PNG, HEIC, WebP, and RAW varies by macOS version.
 
-GitHub Release 发布后，在仓库的 **Releases** 页面下载 `Blink-<版本>.dmg`，打开后将 **Blink.app** 拖入「应用程序」。也可以从源码构建。
+## Install
 
-当前本地 DMG 使用 ad-hoc 签名，未经过 Apple 公证。分发包的签名和公证状态以 Release 说明为准。
+Download `Blink-<version>.dmg` from **Releases** when a package is available. Open the disk image and drag **Blink.app** to **Applications**. You can also build from source.
 
-## 从源码构建
+Local builds use ad-hoc signing and are not notarized. See the release notes for the signing and notarization status of each distributed build.
 
-需要安装带 Swift 6 工具链的 Xcode 16 或更新版本。应用没有第三方 Swift Package 依赖。
+## Build from source
+
+You need Xcode 16 or later with the Swift 6 toolchain. Blink has no third-party Swift package dependencies.
 
 ```bash
-make build   # 构建 dist/Blink.app
-make run     # 构建并打开 Blink
-make test    # 运行 ViewerLogic 核心测试
-make check   # 运行核心测试并构建 Debug 应用
-make dmg     # 生成 dist/Blink-<版本>.dmg
+make build   # Build dist/Blink.app
+make run     # Build and launch Blink
+make test    # Run the ViewerLogic tests
+make check   # Run the core tests and build the Debug app
+make dmg     # Create dist/Blink-<version>.dmg
 ```
 
-在 Xcode 中打开 `SwiftView.xcodeproj`，选择 **SwiftView → My Mac**，按 **⌘R** 运行。Linux 可运行 `swift test --package-path CorePackage` 验证核心逻辑。
+In Xcode, open `SwiftView.xcodeproj`, select **SwiftView → My Mac**, and press **⌘R**. On Linux, run `swift test --package-path CorePackage` to test the core logic.
 
-## 开发与反馈
+## Development and feedback
 
-遇到问题可以在 GitHub Issues 报告，附上 Blink 版本、macOS 版本、芯片类型和复现步骤。若问题与图片相关，请提供可公开分享的样本。
+Report bugs in GitHub Issues with the Blink version, macOS version, chip type, and steps to reproduce. If an image triggers the issue, include a sample you can share publicly.
 
-- [项目结构](Docs/Architecture.md)
-- [Xcode 开发指引](Docs/Xcode.md)
-- [验收清单](Docs/Testing.md)
-- [发布流程](Docs/Releasing.md)
-- [更新记录](Docs/CHANGELOG.md)
+- [Architecture](Docs/Architecture.md)
+- [Xcode development guide](Docs/Xcode.md)
+- [Testing checklist](Docs/Testing.md)
+- [Release guide](Docs/Releasing.md)
+- [Changelog](Docs/CHANGELOG.md)
 
-## 许可证
+## License
 
-项目采用 [MIT 许可证](LICENSE)。
+Blink is licensed under the [MIT License](LICENSE).
