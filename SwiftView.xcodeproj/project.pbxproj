@@ -1,0 +1,54 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1; classes = {}; objectVersion = 56; objects = {
+ 2AF97C77F6E9DF00ACD2ADC2 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AnimationDecoder.swift"; sourceTree = "<group>"; };
+ DC52C28FE4A5684A23DDD520 = { isa = PBXBuildFile; fileRef = 2AF97C77F6E9DF00ACD2ADC2; };
+ 23535F0D41E58F63A4C68BEA = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DefaultViewer.swift"; sourceTree = "<group>"; };
+ 9A2A4D8880C06962BA063F9E = { isa = PBXBuildFile; fileRef = 23535F0D41E58F63A4C68BEA; };
+ 0580600C79B7B0FC3589C14A = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FolderWatcher.swift"; sourceTree = "<group>"; };
+ 769892D9D69E843B30CE7061 = { isa = PBXBuildFile; fileRef = 0580600C79B7B0FC3589C14A; };
+ 64A2543FB5901FB32D61E018 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ImagePipeline.swift"; sourceTree = "<group>"; };
+ 22492587D71C918DBF5627CA = { isa = PBXBuildFile; fileRef = 64A2543FB5901FB32D61E018; };
+ 3117DC06D65763609325B299 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ImageSurface.swift"; sourceTree = "<group>"; };
+ B116155DF66DF9E87FE4C04D = { isa = PBXBuildFile; fileRef = 3117DC06D65763609325B299; };
+ C0F5CD5ED52A257DDB26C2F0 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "InspectorView.swift"; sourceTree = "<group>"; };
+ F5DF5DDFD56BA43E4ADC55B5 = { isa = PBXBuildFile; fileRef = C0F5CD5ED52A257DDB26C2F0; };
+ 90485F177367AA6EF485A54E = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PerformanceStats.swift"; sourceTree = "<group>"; };
+ C24502AC37FF9A5C0B9469D7 = { isa = PBXBuildFile; fileRef = 90485F177367AA6EF485A54E; };
+ F361D6A215F15A7C834B109B = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Preferences.swift"; sourceTree = "<group>"; };
+ 12E08F9AFC325547302311A2 = { isa = PBXBuildFile; fileRef = F361D6A215F15A7C834B109B; };
+ F0D26324D7A2FA411FA43AA5 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SwiftViewApp.swift"; sourceTree = "<group>"; };
+ DFEB47E307047F0FAC332A7B = { isa = PBXBuildFile; fileRef = F0D26324D7A2FA411FA43AA5; };
+ 80DEB7C776575FC9470E494A = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ThumbnailDisk.swift"; sourceTree = "<group>"; };
+ 77240F33D7B6D1D3F40B2036 = { isa = PBXBuildFile; fileRef = 80DEB7C776575FC9470E494A; };
+ 996FAC1DF168A34837B80D93 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ViewerModel.swift"; sourceTree = "<group>"; };
+ 57C218DE67C8C484236C29E7 = { isa = PBXBuildFile; fileRef = 996FAC1DF168A34837B80D93; };
+ 15D5DFD0353ACB9F390F5096 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ViewerRootView.swift"; sourceTree = "<group>"; };
+ 2D3B95575FF2845518ADB129 = { isa = PBXBuildFile; fileRef = 15D5DFD0353ACB9F390F5096; };
+ 38A007151ABE87CC01A5B6E9 = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Blink.app; sourceTree = BUILT_PRODUCTS_DIR; };
+ 482182478A3ECD4745BEA917 = { isa = PBXGroup; children = (2AF97C77F6E9DF00ACD2ADC2, 23535F0D41E58F63A4C68BEA, 0580600C79B7B0FC3589C14A, 64A2543FB5901FB32D61E018, 3117DC06D65763609325B299, C0F5CD5ED52A257DDB26C2F0, 90485F177367AA6EF485A54E, F361D6A215F15A7C834B109B, F0D26324D7A2FA411FA43AA5, 80DEB7C776575FC9470E494A, 996FAC1DF168A34837B80D93, 15D5DFD0353ACB9F390F5096, ); path = Sources/SwiftView; sourceTree = "<group>"; };
+ FBDC4F23F93125BBEEAE800C = { isa = PBXGroup; children = (38A007151ABE87CC01A5B6E9, ); name = Products; sourceTree = "<group>"; };
+ 0112DAE3F84CB4DF5179BE01 = { isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Config/Info.plist; sourceTree = "<group>"; };
+ C28962AB9C22447A8DCC5731 = { isa = PBXFileReference; lastKnownFileType = image.icns; path = Config/Mira.icns; sourceTree = "<group>"; };
+ D4059FA6D6EA4637B33DA1AC = { isa = PBXBuildFile; fileRef = C28962AB9C22447A8DCC5731; };
+ 24CCE3E9F6E9452D8B4116BF = { isa = PBXFileReference; lastKnownFileType = folder; path = Config/en.lproj; sourceTree = "<group>"; };
+ 58BC6342B06D4AD8BF531402 = { isa = PBXBuildFile; fileRef = 24CCE3E9F6E9452D8B4116BF; };
+ 4862539C08A94185917F941A = { isa = PBXFileReference; lastKnownFileType = folder; path = "Config/zh-Hans.lproj"; sourceTree = "<group>"; };
+ A0D3C4C92429441982E580E0 = { isa = PBXBuildFile; fileRef = 4862539C08A94185917F941A; };
+ B28B7AF69320201D1CF206EB = { isa = PBXGroup; children = (482182478A3ECD4745BEA917, 0112DAE3F84CB4DF5179BE01, C28962AB9C22447A8DCC5731, 24CCE3E9F6E9452D8B4116BF, 4862539C08A94185917F941A, FBDC4F23F93125BBEEAE800C, ); sourceTree = "<group>"; };
+ 582681C2EAE02B3F3D399C0C = { isa = XCLocalSwiftPackageReference; relativePath = CorePackage; };
+ DE58E2B17C19600779694943 = { isa = XCSwiftPackageProductDependency; package = 582681C2EAE02B3F3D399C0C; productName = ViewerLogic; };
+ 9D062BAFFF17BA8B9A1215C4 = { isa = PBXBuildFile; productRef = DE58E2B17C19600779694943; };
+ 72A8017E75795FC05F78F54C = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (DC52C28FE4A5684A23DDD520, 9A2A4D8880C06962BA063F9E, 769892D9D69E843B30CE7061, 22492587D71C918DBF5627CA, B116155DF66DF9E87FE4C04D, F5DF5DDFD56BA43E4ADC55B5, C24502AC37FF9A5C0B9469D7, 12E08F9AFC325547302311A2, DFEB47E307047F0FAC332A7B, 77240F33D7B6D1D3F40B2036, 57C218DE67C8C484236C29E7, 2D3B95575FF2845518ADB129, ); runOnlyForDeploymentPostprocessing = 0; };
+ F01580CCB5F725E4E879D491 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (9D062BAFFF17BA8B9A1215C4, ); runOnlyForDeploymentPostprocessing = 0; };
+ 963488E8A773A44C9A5DC523 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (D4059FA6D6EA4637B33DA1AC, 58BC6342B06D4AD8BF531402, A0D3C4C92429441982E580E0, ); runOnlyForDeploymentPostprocessing = 0; };
+ 89E1FD6268CC0F221A2BE178 = { isa = XCBuildConfiguration; buildSettings = { ONLY_ACTIVE_ARCH = YES; SDKROOT = "macosx"; MACOSX_DEPLOYMENT_TARGET = "12.7"; CLANG_ENABLE_MODULES = "YES"; SWIFT_VERSION = "5.0"; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; DEBUG_INFORMATION_FORMAT = "dwarf"; SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)"; ENABLE_TESTABILITY = "YES"; }; name = Debug; };
+ E6DE6C99132752C914FEF632 = { isa = XCBuildConfiguration; buildSettings = { SDKROOT = "macosx"; MACOSX_DEPLOYMENT_TARGET = "12.7"; CLANG_ENABLE_MODULES = "YES"; SWIFT_VERSION = "5.0"; SWIFT_OPTIMIZATION_LEVEL = "-O"; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; }; name = Release; };
+ 862894B703A6DEDF96A9DD6C = { isa = XCConfigurationList; buildConfigurations = (89E1FD6268CC0F221A2BE178, E6DE6C99132752C914FEF632, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+ 7082CC0B6FC1282FCEABD07A = { isa = XCBuildConfiguration; buildSettings = { PRODUCT_NAME = "Blink"; PRODUCT_BUNDLE_IDENTIFIER = "com.swiftview.viewer"; MARKETING_VERSION = "2.3.0"; CURRENT_PROJECT_VERSION = "230"; INFOPLIST_FILE = "Config/Info.plist"; GENERATE_INFOPLIST_FILE = "NO"; CODE_SIGN_STYLE = "Manual"; CODE_SIGN_IDENTITY = "-"; ENABLE_APP_SANDBOX = "NO"; ENABLE_HARDENED_RUNTIME = "NO"; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks"; OTHER_LDFLAGS = "$(inherited) -lsqlite3 -framework CoreServices -framework QuartzCore -framework AppKit -framework SwiftUI -framework ImageIO -framework CoreGraphics -framework UniformTypeIdentifiers -framework QuickLookThumbnailing"; SWIFT_VERSION = "5.0"; MACOSX_DEPLOYMENT_TARGET = "12.7"; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; DEBUG_INFORMATION_FORMAT = "dwarf"; SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)"; ENABLE_TESTABILITY = "YES"; }; name = Debug; };
+ 639A7CA24D39909E713B47F7 = { isa = XCBuildConfiguration; buildSettings = { PRODUCT_NAME = "Blink"; PRODUCT_BUNDLE_IDENTIFIER = "com.swiftview.viewer"; MARKETING_VERSION = "2.3.0"; CURRENT_PROJECT_VERSION = "230"; INFOPLIST_FILE = "Config/Info.plist"; GENERATE_INFOPLIST_FILE = "NO"; CODE_SIGN_STYLE = "Manual"; CODE_SIGN_IDENTITY = "-"; ENABLE_APP_SANDBOX = "NO"; ENABLE_HARDENED_RUNTIME = "NO"; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks"; OTHER_LDFLAGS = "$(inherited) -lsqlite3 -framework CoreServices -framework QuartzCore -framework AppKit -framework SwiftUI -framework ImageIO -framework CoreGraphics -framework UniformTypeIdentifiers -framework QuickLookThumbnailing"; SWIFT_VERSION = "5.0"; MACOSX_DEPLOYMENT_TARGET = "12.7"; SWIFT_OPTIMIZATION_LEVEL = "-O"; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; }; name = Release; };
+ C57128001CE614BF8549D6BB = { isa = XCConfigurationList; buildConfigurations = (7082CC0B6FC1282FCEABD07A, 639A7CA24D39909E713B47F7, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+ 0E8A3AD980EC179856012B7E = { isa = PBXNativeTarget; buildConfigurationList = C57128001CE614BF8549D6BB; buildPhases = (72A8017E75795FC05F78F54C, F01580CCB5F725E4E879D491, 963488E8A773A44C9A5DC523, ); buildRules = (); dependencies = (); name = SwiftView; packageProductDependencies = (DE58E2B17C19600779694943, ); productName = Blink; productReference = 38A007151ABE87CC01A5B6E9; productType = "com.apple.product-type.application"; };
+ 98F54143AB4E86B28C3AFEE0 = { isa = PBXProject; attributes = { LastSwiftUpdateCheck = 1600; LastUpgradeCheck = 1600; }; buildConfigurationList = 862894B703A6DEDF96A9DD6C; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = B28B7AF69320201D1CF206EB; packageReferences = (582681C2EAE02B3F3D399C0C, ); productRefGroup = FBDC4F23F93125BBEEAE800C; projectDirPath = ""; projectRoot = ""; targets = (0E8A3AD980EC179856012B7E, ); };
+ }; rootObject = 98F54143AB4E86B28C3AFEE0;
+}

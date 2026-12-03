@@ -1,0 +1,56 @@
+Building for production...
+[0/9] Write sources
+[2/9] Write swift-version--1BA0962812E73E12.txt
+[4/10] Compiling ViewerLogic BrowserLogic.swift
+[5/11] Compiling ViewerLogicTests BrowserTests.swift
+[5/11] /tmp/tmp.HaoyyNldjV/.build/x86_64-unknown-linux-gnu/release/CoreCheckPackageDiscoveredTests.derived/all-discovered-tests.swift
+[6/11] Write sources
+[8/12] Compiling CoreCheckPackageDiscoveredTests ViewerLogicTests.swift
+[8/12] /tmp/tmp.HaoyyNldjV/.build/x86_64-unknown-linux-gnu/release/CoreCheckPackageTests.derived/runner.swift
+[9/12] Write sources
+[11/13] Compiling CoreCheckPackageTests runner.swift
+[11/13] Write Objects.LinkFileList
+[12/13] Linking CoreCheckPackageTests.xctest
+Build complete! (10.07s)
+Test Suite 'All tests' started at 2026-12-03 11:19:27.185
+Test Suite 'release.xctest' started at 2026-12-03 11:19:27.187
+Test Suite 'BrowserTests' started at 2026-12-03 11:19:27.187
+Test Case 'BrowserTests.testNaturalSort' started at 2026-12-03 11:19:27.187
+Test Case 'BrowserTests.testNaturalSort' passed (0.001 seconds)
+Test Case 'BrowserTests.testNavigation' started at 2026-12-03 11:19:27.188
+Test Case 'BrowserTests.testNavigation' passed (0.0 seconds)
+Test Case 'BrowserTests.testPrefetchNeighbors' started at 2026-12-03 11:19:27.188
+Test Case 'BrowserTests.testPrefetchNeighbors' passed (0.0 seconds)
+Test Case 'BrowserTests.testScan' started at 2026-12-03 11:19:27.188
+Test Case 'BrowserTests.testScan' passed (0.003 seconds)
+Test Suite 'BrowserTests' passed at 2026-12-03 11:19:27.191
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.005 (0.005) seconds
+Test Suite 'DecodePolicyTests' started at 2026-12-03 11:19:27.192
+Test Case 'DecodePolicyTests.testAdaptiveBudget' started at 2026-12-03 11:19:27.192
+Test Case 'DecodePolicyTests.testAdaptiveBudget' passed (0.0 seconds)
+Test Case 'DecodePolicyTests.testFrameCost' started at 2026-12-03 11:19:27.192
+Test Case 'DecodePolicyTests.testFrameCost' passed (0.0 seconds)
+Test Suite 'DecodePolicyTests' passed at 2026-12-03 11:19:27.192
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.0 (0.0) seconds
+Test Suite 'PerformancePolicyTests' started at 2026-12-03 11:19:27.192
+Test Case 'PerformancePolicyTests.testPreviewSize' started at 2026-12-03 11:19:27.192
+Test Case 'PerformancePolicyTests.testPreviewSize' passed (0.0 seconds)
+Test Case 'PerformancePolicyTests.testReuse' started at 2026-12-03 11:19:27.192
+Test Case 'PerformancePolicyTests.testReuse' passed (0.0 seconds)
+Test Case 'PerformancePolicyTests.testTenThousandDirectory' started at 2026-12-03 11:19:27.192
+Directory scan 10000 entries: 737.6218089993927 ms
+Test Case 'PerformancePolicyTests.testTenThousandDirectory' passed (0.947 seconds)
+Test Case 'PerformancePolicyTests.testTenThousandNavigation' started at 2026-12-03 11:19:28.139
+Test Case 'PerformancePolicyTests.testTenThousandNavigation' passed (0.101 seconds)
+Test Case 'PerformancePolicyTests.testTenThousandSort' started at 2026-12-03 11:19:28.240
+Test Case 'PerformancePolicyTests.testTenThousandSort' passed (0.031 seconds)
+Test Suite 'PerformancePolicyTests' passed at 2026-12-03 11:19:28.271
+	 Executed 5 tests, with 0 failures (0 unexpected) in 1.079 (1.079) seconds
+Test Suite 'release.xctest' passed at 2026-12-03 11:19:28.271
+	 Executed 11 tests, with 0 failures (0 unexpected) in 1.084 (1.084) seconds
+Test Suite 'All tests' passed at 2026-12-03 11:19:28.271
+	 Executed 11 tests, with 0 failures (0 unexpected) in 1.084 (1.084) seconds
+◇ Test run started.
+↳ Testing Library Version: 6.2.1 (c9d57c83568b06d)
+↳ Target Platform: x86_64-unknown-linux-gnu
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.

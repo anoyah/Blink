@@ -1,0 +1,16 @@
+.build/
+.swiftpm/
+DerivedData/
+/dist/
+*.app/
+*.dmg
+*.xcarchive/
+*.dSYM/
+.DS_Store
+*.xcuserstate
+xcuserdata/
+/.agents/
+/.codex/
+/.aws/
+.env
+.env.local
