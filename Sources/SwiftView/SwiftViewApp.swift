@@ -14,7 +14,7 @@ final class OpenFileRouter: ObservableObject {
     var requestWindow: (() -> Void)?
     private let logger = Logger(subsystem: "com.swiftview.viewer", category: "Lifecycle")
     private let routerStarted = ProcessInfo.processInfo.systemUptime
-    private let windowFrameKey = "Mira.MainWindowFrame"
+    private let windowFrameKey = "Blink.MainWindowFrame"
     private weak var window: NSWindow?
     private var fallbackWindow: NSWindow?
     private var eventGate = OpenEventGate()
@@ -63,7 +63,15 @@ final class OpenFileRouter: ObservableObject {
     }
 
     private func restoreWindowFrame(_ window: NSWindow) {
-        let saved = UserDefaults.standard.string(forKey: windowFrameKey).map(NSRectFromString)
+        let defaults = UserDefaults.standard
+        let legacyWindowFrameKey = "Mira.MainWindowFrame"
+        if let legacyFrame = defaults.string(forKey: legacyWindowFrameKey) {
+            if defaults.string(forKey: windowFrameKey) == nil {
+                defaults.set(legacyFrame, forKey: windowFrameKey)
+            }
+            defaults.removeObject(forKey: legacyWindowFrameKey)
+        }
+        let saved = defaults.string(forKey: windowFrameKey).map(NSRectFromString)
         let savedScreen = saved.flatMap { frame in
             NSScreen.screens.first { $0.visibleFrame.contains(NSPoint(x: frame.midX, y: frame.midY)) }
         }
