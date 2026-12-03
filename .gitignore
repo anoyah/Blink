@@ -14,3 +14,4 @@ xcuserdata/
 /.aws/
 .env
 .env.local
+/Scripts/import_archive.py
