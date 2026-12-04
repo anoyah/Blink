@@ -169,7 +169,9 @@ struct ViewerRootView: View {
                         .buttonStyle(.plain)
                         .id(item.url)
                     }
-                }.padding(8)
+                }
+                .padding(8)
+                .background(FilmstripWheelScroll(isEnabled: controlsVisible))
             }
             .frame(height: thumbnailSize + 16)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
@@ -256,6 +258,57 @@ private struct ViewerHover: ViewModifier {
             }
         } else {
             content.background(PointerTrackingView(onDistanceFromBottom: onDistanceFromBottom))
+        }
+    }
+}
+
+private struct FilmstripWheelScroll: NSViewRepresentable {
+    let isEnabled: Bool
+
+    func makeNSView(context: Context) -> WheelView { WheelView() }
+
+    func updateNSView(_ view: WheelView, context: Context) {
+        view.isEnabled = isEnabled
+    }
+
+    final class WheelView: NSView {
+        var isEnabled = false
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                guard let self, self.scrollHorizontally(using: event) else { return event }
+                return nil
+            }
+        }
+
+        deinit {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+        }
+
+        private func scrollHorizontally(using event: NSEvent) -> Bool {
+            guard let window, event.window === window,
+                  abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX) else { return false }
+            let step: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 12
+            return scrollHorizontally(by: -event.scrollingDeltaY * step, at: event.locationInWindow)
+        }
+
+        func scrollHorizontally(by distance: CGFloat, at windowPoint: NSPoint) -> Bool {
+            guard isEnabled, let scroll = enclosingScrollView else { return false }
+            let clip = scroll.contentView
+            let point = clip.convert(windowPoint, from: nil)
+            guard clip.bounds.contains(point), let document = scroll.documentView,
+                  document.frame.width > clip.bounds.width else { return false }
+
+            var bounds = clip.bounds
+            bounds.origin.x += distance
+            clip.scroll(to: clip.constrainBoundsRect(bounds).origin)
+            scroll.reflectScrolledClipView(clip)
+            return true
         }
     }
 }

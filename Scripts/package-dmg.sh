@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-[[ -d dist/Blink.app ]] || ./Scripts/build-app.sh
+CONFIGURATION=Release ./Scripts/build-app.sh
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 cp -R dist/Blink.app "$stage/"

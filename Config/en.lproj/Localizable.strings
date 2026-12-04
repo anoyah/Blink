@@ -63,6 +63,8 @@
 "文件关联" = "File Associations";
 "关于" = "About";
 "显示" = "Display";
+"语言" = "Language";
+"退出并重新打开 Blink 后，语言更改才会生效。" = "Quit and reopen Blink to apply the language change.";
 "主题" = "Theme";
 "跟随系统" = "System";
 "浅色" = "Light";

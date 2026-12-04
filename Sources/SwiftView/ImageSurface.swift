@@ -41,14 +41,29 @@ final class SurfaceView: NSView {
     private var lastMode: ZoomMode = .fit
     private var lastRotation: Double = 0
     private var ratio: CGFloat = 1
+    private var holdTask: DispatchWorkItem?
+    private var holdPreviewTask: Task<Void, Never>?
+    private var holdPreview: CGImage?
+    private var holdPoint: CGPoint?
+    private var holdPan = CGPoint.zero
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
     func update(image:CGImage,model:ViewerModel) {
+        if model.isLoading || currentURL != model.currentURL || lastMode != model.zoomMode || lastRotation != model.rotation {
+            cancelHold()
+        }
         if currentURL != model.currentURL || lastRotation != model.rotation || (lastMode != model.zoomMode && model.zoomMode == .fit) {pan = .zero}
         currentURL=model.currentURL; lastMode=model.zoomMode; lastRotation=model.rotation; self.model=model
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if bitmap !== image { bitmap = image; photoLayer.contents = image }
+        if bitmap !== image {
+            bitmap = image
+            if let holdPreview, max(image.width, image.height) >= max(holdPreview.width, holdPreview.height) {
+                releaseHoldPreview()
+            } else if holdPreview == nil {
+                photoLayer.contents = image
+            }
+        }
         updateLayerGeometry()
         CATransaction.commit()
         if window != nil { model.imageSubmittedToSurface() }
@@ -72,10 +87,18 @@ final class SurfaceView: NSView {
     }
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        guard window != nil, let model else { return }
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
+        guard let window else {
+            cancelHold()
+            updateLayerGeometry()
+            return
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(windowLostFocus), name: NSWindow.didResignKeyNotification, object: window)
+        guard let model else { return }
         if bitmap != nil { model.imageSubmittedToSurface() }
         resizeForNewSession(model)
     }
+    @objc private func windowLostFocus() { endHold() }
     override func layout() { super.layout(); updateLayerGeometry() }
     private func dimensions(_ model:ViewerModel) -> (CGFloat,CGFloat,CGFloat) {
         let scale = window?.backingScaleFactor ?? 1
@@ -100,14 +123,22 @@ final class SurfaceView: NSView {
             }
         }
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        photoLayer.bounds = CGRect(x:0,y:0,width:w*z,height:h*z)
-        photoLayer.position = CGPoint(x:bounds.midX+pan.x,y:bounds.midY+pan.y)
+        let displayZoom = holdPoint == nil ? z : max(z, min(16, z * 2))
+        let displayPan = holdPoint.map { anchoredPan(at: $0, scale: displayZoom / z) } ?? pan
+        photoLayer.bounds = CGRect(x:0,y:0,width:w*displayZoom,height:h*displayZoom)
+        photoLayer.position = CGPoint(x: bounds.midX + displayPan.x + holdPan.x,
+                                      y: bounds.midY + displayPan.y + holdPan.y)
         photoLayer.contentsScale = window?.backingScaleFactor ?? 1
         photoLayer.setAffineTransform(CGAffineTransform(rotationAngle: CGFloat(model.rotation) * .pi/180).scaledBy(x:model.flipX ? -1:1,y:model.flipY ? -1:1))
         CATransaction.commit()
     }
     override func mouseDown(with event:NSEvent) {
         window?.makeFirstResponder(self)
+        if event.clickCount == 1 {
+            beginHold(at: convert(event.locationInWindow, from: nil))
+            return
+        }
+        cancelHold()
         guard event.clickCount == 2, let model else { return }
         if model.zoomMode == .fit {
             let point = convert(event.locationInWindow, from: nil)
@@ -126,8 +157,110 @@ final class SurfaceView: NSView {
             updateLayerGeometry()
         }
     }
-    override func mouseDragged(with event:NSEvent) { pan.x += event.deltaX; pan.y += event.deltaY; interactiveQuality(); updateLayerGeometry() }
+    private func beginHold(at point: CGPoint) {
+        holdTask?.cancel()
+        guard photoLayer.frame.contains(point) else { return }
+        let task = DispatchWorkItem { [weak self] in
+            guard let self, self.window?.isKeyWindow == true, self.model?.isLoading == false,
+                  self.ratio < 16 else { return }
+            self.animateHold(to: point)
+            self.loadHoldPreview()
+        }
+        holdTask = task
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18, execute: task)
+    }
+
+    override func mouseUp(with event: NSEvent) { endHold() }
+
+    private func loadHoldPreview() {
+        holdPreviewTask?.cancel()
+        holdPreviewTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            guard !Task.isCancelled, let model = self?.model else { return }
+            let zoom = min(16, (self?.ratio ?? 1) * 2)
+            guard let image = await model.holdPreview(forZoom: zoom),
+                  !Task.isCancelled, let self, self.holdPoint != nil, let bitmap = self.bitmap,
+                  max(image.width, image.height) > max(bitmap.width, bitmap.height) else { return }
+            self.holdPreview = image
+            self.setDisplayedBitmap(image)
+            PerformanceStats.shared.record("hold_preview_bytes", value: Double(image.bytesPerRow * image.height))
+        }
+    }
+
+    private func setDisplayedBitmap(_ image: CGImage?) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        photoLayer.contents = image
+        CATransaction.commit()
+    }
+
+    private func releaseHoldPreview() {
+        guard holdPreview != nil else { return }
+        holdPreview = nil
+        setDisplayedBitmap(bitmap)
+        PerformanceStats.shared.record("hold_preview_released")
+    }
+
+    private func endHold() {
+        holdTask?.cancel()
+        holdTask = nil
+        holdPreviewTask?.cancel()
+        holdPreviewTask = nil
+        if holdPoint != nil { animateHold(to: nil) }
+        releaseHoldPreview()
+    }
+
+    private func cancelHold() {
+        holdTask?.cancel()
+        holdTask = nil
+        holdPreviewTask?.cancel()
+        holdPreviewTask = nil
+        releaseHoldPreview()
+        holdPoint = nil
+        holdPan = .zero
+        photoLayer.removeAnimation(forKey: "holdZoom")
+    }
+
+    private func animateHold(to point: CGPoint?) {
+        let visibleLayer = photoLayer.presentation() ?? photoLayer
+        let visibleBounds = visibleLayer.bounds
+        let visiblePosition = visibleLayer.position
+        holdPoint = point
+        holdPan = .zero
+        updateLayerGeometry()
+        photoLayer.removeAnimation(forKey: "holdZoom")
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+
+        let boundsAnimation = CABasicAnimation(keyPath: "bounds")
+        boundsAnimation.fromValue = NSValue(rect: visibleBounds)
+        boundsAnimation.toValue = NSValue(rect: photoLayer.bounds)
+        boundsAnimation.duration = 0.2
+        let positionAnimation = CABasicAnimation(keyPath: "position")
+        positionAnimation.isAdditive = true
+        positionAnimation.fromValue = NSValue(point: CGPoint(x: visiblePosition.x - photoLayer.position.x,
+                                                             y: visiblePosition.y - photoLayer.position.y))
+        positionAnimation.toValue = NSValue(point: .zero)
+        positionAnimation.duration = 0.2
+        let animation = CAAnimationGroup()
+        animation.animations = [boundsAnimation, positionAnimation]
+        animation.duration = 0.2
+        animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        photoLayer.add(animation, forKey: "holdZoom")
+    }
+
+    override func mouseDragged(with event:NSEvent) {
+        if holdPoint != nil {
+            holdPan.x += event.deltaX
+            holdPan.y += event.deltaY
+            interactiveQuality()
+            updateLayerGeometry()
+            return
+        }
+        cancelHold()
+        pan.x += event.deltaX; pan.y += event.deltaY; interactiveQuality(); updateLayerGeometry()
+    }
     private func zoom(_ factor:CGFloat, event:NSEvent) {
+        cancelHold()
         guard let model else{return}; let next=min(16,max(0.05,ratio*factor)); let point=convert(event.locationInWindow,from:nil); pan = anchoredPan(at: point, scale: next / max(ratio, 0.0001)); ratio = next; model.setCustomZoom(next); interactiveQuality(); updateLayerGeometry()
     }
     private func anchoredPan(at point: CGPoint, scale: CGFloat) -> CGPoint {
@@ -140,6 +273,7 @@ final class SurfaceView: NSView {
         let behavior = defaults.string(forKey: "wheelBehavior") ?? "zoom"
         let delta = event.scrollingDeltaY
         if behavior == "pan" && !event.modifierFlags.contains(.option) {
+            cancelHold()
             pan.x += event.scrollingDeltaX; pan.y += delta; interactiveQuality(); updateLayerGeometry(); return
         }
         if behavior == "browse" && !event.modifierFlags.contains(.option) {

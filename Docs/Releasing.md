@@ -2,8 +2,8 @@
 
 ## 验证候选版本
 
-1. 在 Xcode 应用目标中核对 Debug 和 Release 的 `MARKETING_VERSION` 与 `CURRENT_PROJECT_VERSION`。DMG 文件名使用应用的版本信息。
-2. 运行 `make check`，再运行 `make dmg`。`dist/` 存放本地构建产物。
+1. 在 Xcode 应用目标中核对 Release 的 `MARKETING_VERSION` 与 `CURRENT_PROJECT_VERSION`。DMG 文件名使用 Release 应用的版本信息。
+2. 运行 `make check`，再运行 `make dmg`。Debug 构建使用独立的应用标识，并保存在 `.build/xcode`。`make dmg` 会重新构建 Release 并写入 `dist/`。
 3. 检查应用签名、架构、最低版本和磁盘映像。将下列命令中的版本换成实际构建版本。
 
    ```bash

@@ -14,63 +14,100 @@ struct DecodedImage: @unchecked Sendable {
     let frames: Int
     let delay: Double
     var isDiskPreview = false
+    var isRawPreview = false
 }
 final class ImageBox: NSObject {
     let value: DecodedImage
     init(_ value: DecodedImage) { self.value = value }
 }
-// Separate serial lanes prevent queued thumbnails/prefetch from blocking foreground work.
-// NSCache is thread-safe; shared storage avoids duplicate cache budgets across lanes.
+private final class PreviewCache: @unchecked Sendable {
+    private struct Entry {
+        let key: String
+        let value: DecodedImage
+        let bytes: Int
+    }
+
+    private let lock = NSLock()
+    private var entries: [Entry] = []
+    private var bytes = 0
+    private var budget = 128 * 1024 * 1024
+
+    func setBudget(_ budget: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        self.budget = budget
+        trim()
+    }
+
+    func image(for key: String) -> DecodedImage? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let index = entries.firstIndex(where: { $0.key == key }) else { return nil }
+        let entry = entries.remove(at: index)
+        entries.append(entry)
+        return entry.value
+    }
+
+    func insert(_ image: DecodedImage, for key: String, frame: Int) {
+        let cost = image.image.bytesPerRow * image.image.height
+        lock.lock()
+        defer { lock.unlock() }
+        guard DecodePolicy.cacheable(cost: cost, budgetBytes: budget, frame: frame) else { return }
+        if let index = entries.firstIndex(where: { $0.key == key }) {
+            bytes -= entries.remove(at: index).bytes
+        }
+        entries.append(Entry(key: key, value: image, bytes: cost))
+        bytes += cost
+        trim()
+    }
+
+    func removeAll() {
+        lock.lock()
+        defer { lock.unlock() }
+        entries.removeAll()
+        bytes = 0
+    }
+
+    private func trim() {
+        while bytes > budget || entries.count > 32 {
+            bytes -= entries.removeFirst().bytes
+        }
+    }
+}
+
 private final class PipelineStorage: @unchecked Sendable {
-    let images = NSCache<NSString, ImageBox>()
+    let images = PreviewCache()
     let thumbnails = NSCache<NSString, ImageBox>()
     private var pressure: DispatchSourceMemoryPressure?
     init() {
-        images.countLimit = 32; images.totalCostLimit = 256 * 1024 * 1024
         thumbnails.countLimit = 512; thumbnails.totalCostLimit = 32 * 1024 * 1024
         let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .global(qos: .utility))
-        source.setEventHandler { [weak self] in self?.images.removeAllObjects(); self?.thumbnails.removeAllObjects() }
+        source.setEventHandler { [weak self] in self?.images.removeAll(); self?.thumbnails.removeAllObjects() }
         source.resume(); pressure = source
     }
 }
-// Shared across all windows and lanes. A cancelled waiter does not cancel
-// a decode another window is waiting for. Each lane still serializes its own work.
-private actor DecodeRegistry {
-    static let shared = DecodeRegistry()
-    private var pending: [String: Task<DecodedImage?, Never>] = [:]
-    func request(key: String, url: URL, limit: Int, frame: Int, priority: TaskPriority) async -> DecodedImage? {
-        if let existing = pending[key] { return await existing.value }
-        let task = Task.detached(priority: priority) {
-            ImagePipeline.decode(url, limit: limit, frame: frame)
-        }
-        pending[key] = task
-        let result = await task.value
-        pending.removeValue(forKey: key)
-        return result
-    }
-}
 actor ImagePipeline {
-    static let shared = ImagePipeline(maxConcurrentDecodes: 2)
-    static let refinement = ImagePipeline()
-    static let prefetch = ImagePipeline()
+    static let shared = ImagePipeline()
     static let thumbnails = ImagePipeline()
-    private static let openingPreviewExtensions: Set<String> = [
-        "jpg", "jpeg", "dng", "cr2", "cr3", "nef", "arw", "orf", "rw2", "raf"
-    ]
+    private static let openingPreviewExtensions: Set<String> = ["jpg", "jpeg"]
+    private static let rawExtensions: Set<String> = ["dng", "cr2", "cr3", "nef", "arw", "orf", "rw2", "raf"]
+
+    nonisolated static func isRawImage(_ url: URL) -> Bool {
+        let ext = url.pathExtension.lowercased()
+        return rawExtensions.contains(ext) || UTType(filenameExtension: ext)?.conforms(to: .rawImage) == true
+    }
     private static let storage = PipelineStorage()
-    private var cache: NSCache<NSString, ImageBox> { Self.storage.images }
+    private var cache: PreviewCache { Self.storage.images }
+    private static let physicalMemory = ProcessInfo.processInfo.physicalMemory
     private var lastTrim = Date.distantPast
-    private let maxConcurrentDecodes: Int
     private var activeDecodes = 0
     private var waiters: [(UUID, TaskPriority, CheckedContinuation<Bool,Never>)] = []
 
-    private init(maxConcurrentDecodes: Int = 1) {
-        self.maxConcurrentDecodes = maxConcurrentDecodes
-    }
+    private init() {}
 
     private func acquire() async -> Bool {
         if Task.isCancelled { return false }
-        if activeDecodes < maxConcurrentDecodes {
+        if activeDecodes == 0 {
             activeDecodes += 1
             return true
         }
@@ -93,9 +130,9 @@ actor ImagePipeline {
             waiters.remove(at:i).2.resume(returning:true)
         }
     }
-    nonisolated static func cached(_ identity: String, limit: Int, frame: Int) -> DecodedImage? {
-        for candidate in DecodePolicy.reuseLimits(limit) {
-            if let hit = storage.images.object(forKey:"\(identity)|\(candidate)|\(frame)" as NSString) { return hit.value }
+    nonisolated static func cached(_ identity: String, limit: Int, frame: Int, reuseLarger: Bool = true) -> DecodedImage? {
+        for candidate in reuseLarger ? DecodePolicy.reuseLimits(limit) : [limit] {
+            if let hit = storage.images.image(for: "\(identity)|\(candidate)|\(frame)") { return hit }
         }
         return nil
     }
@@ -106,9 +143,14 @@ actor ImagePipeline {
     nonisolated static func identity(_ url: URL, size: Int, modified: Date?) -> String {
         "\(url.path)|\(size)|\(modified?.timeIntervalSince1970 ?? 0)"
     }
-    func clear() { cache.removeAllObjects() }
+    private func updateCacheBudget(_ requestedMB: Int) {
+        cache.setBudget(DecodePolicy.budgetMB(physicalBytes: Self.physicalMemory, requestedMB: requestedMB) * 1024 * 1024)
+    }
+
+    func clear() { cache.removeAll() }
     func loadSelection(_ url: URL, limit: Int, budget: Int, openingFile: Bool, replacingPending: Bool) async -> (image: DecodedImage?, identity: String) {
         guard !Task.isCancelled else { return (nil, "") }
+        updateCacheBudget(budget)
         let identity = Self.identity(url)
         if let cached = Self.cached(identity, limit: limit, frame: 0) {
             PerformanceStats.shared.record("cache_hit")
@@ -149,25 +191,58 @@ actor ImagePipeline {
         }
         return result
     }
-    func load(_ url: URL, limit: Int = 2048, frame: Int = 0, budget: Int = 256, knownIdentity: String? = nil) async -> DecodedImage? {
+    func load(_ url: URL, limit: Int = 2048, frame: Int = 0, budget: Int = 128,
+              knownIdentity: String? = nil, cacheResult: Bool = true, reuseLarger: Bool = true,
+              renderRaw: Bool = false, allowRawFallback: Bool = true) async -> DecodedImage? {
         guard !Task.isCancelled else { return nil }
+        updateCacheBudget(budget)
         let identity = knownIdentity ?? Self.identity(url)
-        if let hit = Self.cached(identity,limit:limit,frame:frame) { PerformanceStats.shared.record("cache_hit"); return hit }
+        if !renderRaw, let hit = Self.cached(identity, limit: limit, frame: frame, reuseLarger: reuseLarger) { PerformanceStats.shared.record("cache_hit"); return hit }
         guard await acquire() else { return nil }
         defer { release() }
         guard !Task.isCancelled else { return nil }
-        cache.totalCostLimit = DecodePolicy.budgetMB(physicalBytes: ProcessInfo.processInfo.physicalMemory, requestedMB: budget) * 1024 * 1024
-        let key = "\(identity)|\(limit)|\(frame)" as NSString
-        if let value = Self.cached(identity,limit:limit,frame:frame) { PerformanceStats.shared.record("cache_hit"); return value }
+        let key = "\(identity)|\(limit)|\(frame)"
+        if !renderRaw, let value = Self.cached(identity, limit: limit, frame: frame, reuseLarger: reuseLarger) { PerformanceStats.shared.record("cache_hit"); return value }
         PerformanceStats.shared.record("cache_miss")
-        let result = await DecodeRegistry.shared.request(key: key as String, url: url, limit: limit, frame: frame, priority: Task.currentPriority)
-        if let result, !Task.isCancelled {
-            let cost = result.image.bytesPerRow * result.image.height
-            if DecodePolicy.cacheable(cost: cost, budgetBytes: cache.totalCostLimit, frame: frame) { cache.setObject(ImageBox(result), forKey: key, cost: cost) }
+        let worker = Task.detached(priority: Task.currentPriority) {
+            guard !Task.isCancelled else { return nil as DecodedImage? }
+            return Self.decode(url, limit: limit, frame: frame, renderRaw: renderRaw, allowRawFallback: allowRawFallback)
+        }
+        let result = await withTaskCancellationHandler {
+            await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
+        if let result, cacheResult, !renderRaw, !Task.isCancelled {
+            cache.insert(result, for: key, frame: frame)
         }
         return result
     }
-    nonisolated static func decode(_ url: URL, limit: Int, frame: Int = 0, existingSource: CGImageSource? = nil) -> DecodedImage? {
+    func selectionPreviewLimit(for url: URL, canvas: CGSize, scale: CGFloat) -> Int {
+        autoreleasepool {
+            var fitted = canvas
+            if let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] {
+                let size = Self.orientedSize(properties)
+                if size.width > 0, size.height > 0 {
+                    let width = CGFloat(size.width), height = CGFloat(size.height)
+                    let fit = min(canvas.width / width, canvas.height / height)
+                    fitted = CGSize(width: width * fit, height: height * fit)
+                }
+            }
+            return DecodePolicy.previewLimit(width: Double(fitted.width), height: Double(fitted.height), scale: Double(scale))
+        }
+    }
+    nonisolated static func decode(_ url: URL, limit: Int, frame: Int = 0, existingSource: CGImageSource? = nil,
+                                   renderRaw: Bool = false, allowRawFallback: Bool = true) -> DecodedImage? {
+        autoreleasepool {
+            decodeImage(url, limit: limit, frame: frame, existingSource: existingSource,
+                        renderRaw: renderRaw, allowRawFallback: allowRawFallback)
+        }
+    }
+
+    nonisolated private static func decodeImage(_ url: URL, limit: Int, frame: Int, existingSource: CGImageSource?,
+                                               renderRaw: Bool, allowRawFallback: Bool) -> DecodedImage? {
         let started = ProcessInfo.processInfo.systemUptime
         defer { PerformanceStats.shared.record("decode_ms",value:(ProcessInfo.processInfo.systemUptime-started)*1000) }
         let log = OSLog(subsystem: "com.swiftview.viewer", category: "Decode")
@@ -177,7 +252,20 @@ actor ImagePipeline {
         guard let source = existingSource ?? CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary), frame >= 0, frame < CGImageSourceGetCount(source) else { return nil }
         let props = CGImageSourceCopyPropertiesAtIndex(source, frame, nil) as? [CFString: Any] ?? [:]
         let (width, height) = orientedSize(props)
-        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: limit, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceShouldCacheImmediately: true]
+        var options: [CFString: Any] = [kCGImageSourceThumbnailMaxPixelSize: limit, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceShouldCacheImmediately: true]
+        if isRawImage(url), !renderRaw {
+            if let preview = CGImageSourceCreateThumbnailAtIndex(source, frame, options as CFDictionary) {
+                PerformanceStats.shared.record("raw_embedded_preview")
+                return DecodedImage(image: preview, width: width > 0 ? width : preview.width,
+                                    height: height > 0 ? height : preview.height, frames: 1,
+                                    delay: 0.1, isRawPreview: true)
+            }
+            guard allowRawFallback, !Task.isCancelled else { return nil }
+            PerformanceStats.shared.record("raw_preview_fallback")
+        } else if renderRaw {
+            PerformanceStats.shared.record("raw_full_render")
+        }
+        options[kCGImageSourceCreateThumbnailFromImageAlways] = true
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, frame, options as CFDictionary) else { return nil }
         let gif = props[kCGImagePropertyGIFDictionary] as? [CFString: Any]
         let png = props[kCGImagePropertyPNGDictionary] as? [CFString: Any]
@@ -207,7 +295,7 @@ actor ImagePipeline {
         if let image = ThumbnailDisk.shared.read(key) {
             value = DecodedImage(image:image,width:image.width,height:image.height,frames:1,delay:0.1)
         } else {
-            guard let decoded = Self.decode(url,limit:256), !Task.isCancelled else { return nil }
+            guard let decoded = Self.decode(url, limit: 256, allowRawFallback: false), !Task.isCancelled else { return nil }
             value = decoded
             ThumbnailDisk.shared.write(key,image:value.image)
         }

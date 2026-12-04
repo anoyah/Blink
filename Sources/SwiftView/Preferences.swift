@@ -1,14 +1,39 @@
 import SwiftUI
 import AppKit
 
+private enum AppLanguage: String {
+    case system
+    case english = "en"
+    case simplifiedChinese = "zh-Hans"
+
+    private static let defaultsKey = "AppleLanguages"
+
+    static var saved: Self {
+        guard let identifier = Bundle.main.bundleIdentifier,
+              let languages = UserDefaults.standard.persistentDomain(forName: identifier)?[defaultsKey] as? [String],
+              let language = languages.first else { return .system }
+        return Self(rawValue: language) ?? .system
+    }
+
+    func save() {
+        if self == .system {
+            UserDefaults.standard.removeObject(forKey: Self.defaultsKey)
+        } else {
+            UserDefaults.standard.set([rawValue], forKey: Self.defaultsKey)
+        }
+    }
+}
+
 struct PreferencesView: View {
+    private static let launchLanguage = AppLanguage.saved
+
     @AppStorage("theme") private var theme = "system"
     @AppStorage("canvas") private var canvas = "dark"
     @AppStorage("wraps") private var wraps = true
     @AppStorage("keepZoom") private var keepZoom = false
     @AppStorage("autoPlay") private var autoPlay = true
     @AppStorage("interval") private var interval = 3.0
-    @AppStorage("cacheMB") private var cacheMB = 256
+    @AppStorage("cacheMB") private var cacheMB = 128
     @AppStorage("hideControls") private var hideControls = true
     @AppStorage("thumbnailSize") private var thumbnailSize = 76.0
     @AppStorage("confirmTrash") private var confirmTrash = true
@@ -17,6 +42,7 @@ struct PreferencesView: View {
     @AppStorage("autoFitWindow") private var autoFitWindow = false
     @AppStorage("wheelBehavior") private var wheelBehavior = "zoom"
     @AppStorage("wheelSensitivity") private var wheelSensitivity = 1.0
+    @State private var language = AppLanguage.saved
     @State private var performanceStatus: LocalizedStringKey?
     @State private var clearingCache = false
 
@@ -36,6 +62,21 @@ struct PreferencesView: View {
     private var appearance: some View {
         SettingsPane {
             SettingsGroup("显示") {
+                settingRow("语言") {
+                    Picker("语言", selection: $language) {
+                        Text("跟随系统").tag(AppLanguage.system)
+                        Text(verbatim: "简体中文").tag(AppLanguage.simplifiedChinese)
+                        Text(verbatim: "English").tag(AppLanguage.english)
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    .onChange(of: language) { $0.save() }
+                }
+                if language != Self.launchLanguage {
+                    Text("退出并重新打开 Blink 后，语言更改才会生效。")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
                 settingRow("主题") {
                     Picker("主题", selection: $theme) {
                         Text("跟随系统").tag("system")

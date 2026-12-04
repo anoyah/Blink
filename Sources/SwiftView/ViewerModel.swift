@@ -25,7 +25,17 @@ struct ImageItem: Identifiable, Hashable, Sendable {
     @Published private(set) var currentIndex = 0
     @Published private(set) var isLoading = false
     @Published var errorMessage: String?
-    @Published var zoomMode: ZoomMode = .fit
+    @Published var zoomMode: ZoomMode = .fit {
+        didSet {
+            if zoomMode == .fit, oldValue != .fit, let rawBrowsePreview {
+                refineTask?.cancel()
+                refineTask = nil
+                completedLimit = max(rawBrowsePreview.image.width, rawBrowsePreview.image.height)
+                requestedLimit = completedLimit
+                apply(rawBrowsePreview)
+            }
+        }
+    }
     @Published var fitRatio: CGFloat = 1
     @Published var rotation: Double = 0
     @Published var flipX = false
@@ -48,6 +58,7 @@ struct ImageItem: Identifiable, Hashable, Sendable {
     @Published var recent: [String] = UserDefaults.standard.stringArray(forKey: "recent") ?? []
     @Published var notice: String?
     private var loadTask: Task<Void,Never>?, scanTask: Task<Void,Never>?, prefetchTask: Task<Void,Never>?, animationTask: Task<Void,Never>?, slideTask: Task<Void,Never>?, watchTask: Task<Void,Never>?
+    private var prefetchURL: URL?
     private var folder: URL?
     private var folderWatcher: FolderWatcher?
     private var debounceTask: Task<Void,Never>?
@@ -56,17 +67,18 @@ struct ImageItem: Identifiable, Hashable, Sendable {
     private var pendingURL: URL?
     private var openTask: Task<Void, Never>?
     private var openingSurface: (url: URL, started: TimeInterval)?
+    private var selectionSurface: (image: ObjectIdentifier, started: TimeInterval)?
     private var frameDelay = 0.1
     private var animationDecoder = AnimationDecoder()
     private var requestedLimit = 2048
     private var signature = ""
     private var refineTask: Task<Void,Never>?
     private var completedLimit = 2048
-    private var selectionPreviewLimit = 2048
     private var showingDiskPreview = false
+    private var rawBrowsePreview: DecodedImage?
     private var direction = 1
     private var defaults: UserDefaults { .standard }
-    private var budget: Int { let v = defaults.integer(forKey:"cacheMB"); return v == 0 ? 256 : min(512,max(64,v)) }
+    private var budget: Int { let v = defaults.integer(forKey:"cacheMB"); return v == 0 ? 128 : min(512,max(64,v)) }
     var canNavigate: Bool { items.count > 1 }
     var folderName: String { folder?.lastPathComponent ?? "" }
     var positionText: String { items.isEmpty ? "—" : "\(currentIndex + 1) / \(items.count)" }
@@ -81,6 +93,7 @@ struct ImageItem: Identifiable, Hashable, Sendable {
         folderWatcher = nil
         debounceTask?.cancel(); scanTask?.cancel(); loadTask?.cancel()
         prefetchTask?.cancel(); refineTask?.cancel(); watchTask?.cancel(); watchTask = nil
+        rawBrowsePreview = nil
         pendingURL = nil; currentURL = nil; currentImage = nil; folder = nil; items = []; currentIndex = 0
         isLoading = false; errorMessage = nil; showCompare = false; compareURL = nil; showGallery = false
     }
@@ -151,7 +164,7 @@ struct ImageItem: Identifiable, Hashable, Sendable {
                 }
                 else if !self.items.isEmpty { self.show(index:min(self.currentIndex,self.items.count-1)) }
                 else if let old, old == selectedURL, keepOnlySelection { self.items = [ImageItem(url:old)]; self.currentIndex = 0 }
-                else { self.loadTask?.cancel(); self.refineTask?.cancel(); self.prefetchTask?.cancel(); self.generation = UUID(); self.stopAnimation(); self.pendingURL = nil; self.currentURL = nil; self.currentImage = nil; self.isLoading = false; self.errorMessage = nil }
+                else { self.loadTask?.cancel(); self.refineTask?.cancel(); self.prefetchTask?.cancel(); self.generation = UUID(); self.stopAnimation(); self.pendingURL = nil; self.currentURL = nil; self.currentImage = nil; self.rawBrowsePreview = nil; self.isLoading = false; self.errorMessage = nil }
             }
         }
     }
@@ -185,10 +198,17 @@ struct ImageItem: Identifiable, Hashable, Sendable {
     func show(index: Int) { guard items.indices.contains(index) else { return }; currentIndex = index; select(items[index].url) }
     func select(_ url: URL, openingStarted: TimeInterval? = nil) {
         let isReplacingPendingSelection = pendingURL != nil
-        stopAnimation(); loadTask?.cancel(); prefetchTask?.cancel(); refineTask?.cancel()
+        stopAnimation(); loadTask?.cancel(); refineTask?.cancel()
+        // A matching preload can finish into the shared cache while this selection waits.
+        if prefetchURL != url {
+            prefetchTask?.cancel()
+            prefetchURL = nil
+        }
         refineTask = nil
+        rawBrowsePreview = nil
         generation = UUID()
         pendingURL = url
+        selectionSurface = nil
         isLoading = true
         errorMessage = nil
         recent.removeAll { $0 == url.path }; recent.insert(url.path,at:0); recent = Array(recent.prefix(20)); recentTask?.cancel()
@@ -198,12 +218,11 @@ struct ImageItem: Identifiable, Hashable, Sendable {
             guard !Task.isCancelled else { return }
             UserDefaults.standard.set(history, forKey: "recent")
         }
-        let screen = NSApp.keyWindow?.screen ?? NSScreen.main
-        let size = NSApp.keyWindow?.contentLayoutRect.size ?? CGSize(width:1000,height:700)
-        let initial = DecodePolicy.previewLimit(width:Double(size.width),height:Double(size.height),scale:Double(screen?.backingScaleFactor ?? 2))
+        let (canvas, backingScale) = previewViewport
         let token = generation, budget = budget
         let start = ProcessInfo.processInfo.systemUptime
         loadTask = Task(priority: .userInitiated) { [weak self] in
+            let initial = await ImagePipeline.shared.selectionPreviewLimit(for: url, canvas: canvas, scale: backingScale)
             let (image, identity) = await ImagePipeline.shared.loadSelection(
                 url, limit: initial, budget: budget, openingFile: openingStarted != nil,
                 replacingPending: isReplacingPendingSelection
@@ -216,7 +235,6 @@ struct ImageItem: Identifiable, Hashable, Sendable {
             self.animationDecoder = AnimationDecoder()
             self.requestedLimit = initial
             self.completedLimit = initial
-            self.selectionPreviewLimit = initial
             self.frameIndex = 0
             self.rotation = 0
             self.flipX = false
@@ -244,7 +262,10 @@ struct ImageItem: Identifiable, Hashable, Sendable {
                 self.openingSurface = (url, openingStarted)
                 PerformanceStats.shared.recordOpenPhase("open_first_image_ms", since: openingStarted)
             }
-            self.apply(image); self.prefetchNeighbors()
+            self.selectionSurface = (ObjectIdentifier(image.image), start)
+            self.rawBrowsePreview = image.isRawPreview ? image : nil
+            self.apply(image)
+            self.prefetchNeighbors()
             let selectionTime = (ProcessInfo.processInfo.systemUptime - start) * 1000
             PerformanceStats.shared.record("selection_ms", value: selectionTime)
             if image.frames > 1, (self.defaults.object(forKey:"autoPlay") as? Bool ?? true) { self.startAnimation() }
@@ -252,45 +273,84 @@ struct ImageItem: Identifiable, Hashable, Sendable {
         }
     }
     func imageSubmittedToSurface() {
+        if let selectionSurface, let currentImage, selectionSurface.image == ObjectIdentifier(currentImage) {
+            self.selectionSurface = nil
+            PerformanceStats.shared.record("selection_surface_ms", value: (ProcessInfo.processInfo.systemUptime - selectionSurface.started) * 1000)
+        }
         guard let openingSurface, openingSurface.url == currentURL else { return }
         self.openingSurface = nil
         PerformanceStats.shared.recordOpenPhase("open_first_surface_ms", since: openingSurface.started)
     }
     private func apply(_ v: DecodedImage) { currentImage = v.image; originalWidth = v.width; originalHeight = v.height; frames = v.frames; frameDelay = v.delay; showingDiskPreview = v.isDiskPreview }
     func refine() {
-        guard !isLoading, frames == 1, let url = currentURL, currentImage != nil, max(originalWidth,originalHeight) > completedLimit else { return }
+        guard !isLoading, frames == 1, let url = currentURL, let currentImage else { return }
+        let isRaw = ImagePipeline.isRawImage(url)
+        let renderRaw = isRaw && zoomMode == .actual
+        guard !isRaw || renderRaw else { return }
+        let replaceRawPreview = renderRaw && currentImage === rawBrowsePreview?.image && refineTask == nil
+        guard max(originalWidth,originalHeight) > completedLimit || replaceRawPreview else { return }
         let needed = Int(CGFloat(max(originalWidth,originalHeight)) * min(1,zoomRatio))
-        let wanted = min(max(originalWidth,originalHeight), [2048,4096,8192].first { $0 >= needed } ?? 8192)
+        let wanted = min(max(originalWidth,originalHeight), [1024,1536,2048,3072,4096,8192].first { $0 >= needed } ?? 8192)
         let replaceDiskPreview = showingDiskPreview && zoomMode != .fit && refineTask == nil
-        guard wanted > requestedLimit || replaceDiskPreview else { return }
+        guard wanted > requestedLimit || replaceDiskPreview || replaceRawPreview else { return }
         let target = max(wanted, completedLimit)
         requestedLimit = target
         let token = generation, budget = budget
         refineTask?.cancel(); refineTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 120_000_000)
             guard !Task.isCancelled else { return }
-            let image = await ImagePipeline.refinement.load(url,limit:target,budget:budget)
+            let image = await ImagePipeline.shared.load(url, limit: target, budget: budget, cacheResult: false, renderRaw: renderRaw)
             guard !Task.isCancelled, let self, self.generation == token else { return }
             self.refineTask = nil
             if let image { self.completedLimit = target; self.apply(image) }
             else { self.requestedLimit = self.completedLimit }
         }
     }
+
+    func holdPreview(forZoom zoom: CGFloat) async -> CGImage? {
+        guard !Task.isCancelled, !isLoading, frames == 1, let url = currentURL,
+              !ImagePipeline.isRawImage(url), let currentImage else { return nil }
+        let originalEdge = max(originalWidth, originalHeight)
+        let needed = Int((CGFloat(originalEdge) * min(1, zoom)).rounded(.up))
+        let target = min(originalEdge, 2048, needed)
+        let currentEdge = max(currentImage.width, currentImage.height)
+        guard target > currentEdge else { return nil }
+
+        let token = generation
+        let started = ProcessInfo.processInfo.systemUptime
+        guard let decoded = await ImagePipeline.shared.load(url, limit: target, budget: budget, cacheResult: false, reuseLarger: false),
+              !Task.isCancelled, generation == token, decoded.frames == 1 else { return nil }
+        let image = decoded.image
+        let bytes = image.bytesPerRow * image.height
+        guard bytes <= 32 * 1024 * 1024, max(image.width, image.height) <= 2048 else { return nil }
+        PerformanceStats.shared.record("hold_preview_decode_ms", value: (ProcessInfo.processInfo.systemUptime - started) * 1000)
+        return image
+    }
+
+    private var previewViewport: (CGSize, CGFloat) {
+        let screen = NSApp.keyWindow?.screen ?? NSScreen.main
+        let size = NSApp.keyWindow?.contentLayoutRect.size ?? CGSize(width: 1000, height: 700)
+        let canvas = CGSize(width: max(1, size.width - 24), height: max(1, size.height - 24))
+        return (canvas, screen?.backingScaleFactor ?? 2)
+    }
+
     private func prefetchNeighbors() {
         prefetchTask?.cancel()
+        prefetchURL = nil
         guard (defaults.object(forKey:"prefetch") as? Bool ?? true), items.count > 1 else { return }
         let wraps = defaults.object(forKey: "wraps") as? Bool ?? true
         let indices = BrowserLogic.neighbors(index: currentIndex, count: items.count, direction: direction, wraps: wraps)
         let budget = budget
-        let urls = indices.prefix(budget <= 128 ? 1 : 3).map { items[$0].url }
-        let limit = selectionPreviewLimit
+        guard let neighbor = indices.first else { return }
+        let url = items[neighbor].url
+        let (canvas, backingScale) = previewViewport
+        prefetchURL = url
         prefetchTask = Task(priority: .utility) {
             // Keep rapid navigation from immediately starting work on neighbors that will be skipped.
-            try? await Task.sleep(nanoseconds: 75_000_000)
-            for url in urls {
-                guard !Task.isCancelled else { return }
-                _ = await ImagePipeline.prefetch.load(url, limit: limit, budget: budget)
-            }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            guard !Task.isCancelled else { return }
+            let limit = await ImagePipeline.shared.selectionPreviewLimit(for: url, canvas: canvas, scale: backingScale)
+            _ = await ImagePipeline.shared.load(url, limit: limit, budget: budget, allowRawFallback: false)
         }
     }
     func setCustomZoom(_ value: CGFloat) { zoomMode = .custom(min(16,max(0.05,value))); refine() }
